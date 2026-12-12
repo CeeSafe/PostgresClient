@@ -1,5 +1,5 @@
 import encoding.Hex;
-import tls.TlsConfig;
+import ceetls_tls.TlsConfig;
 
 /// Whether and how a connection uses TLS, as libpq's `sslmode`.
 public enum SslMode {

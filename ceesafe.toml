@@ -7,4 +7,5 @@ tests = ["tests"]
 [dependencies]
 sha256 = { path = "../../CeeSafeLibs/sha256" }
 encoding = { path = "../../CeeSafeLibs/encoding" }
-tls = { path = "../../CeeSafeLibs/tls" }
+# ADR 0007 (ceetls): TLS in CeeSafe, no OpenSSL.
+ceetls_tls = { git = "https://github.com/CeeSafe/ceetls.git", rev = "9e2f618fa09c81abb1f388b6cdbcbfbade88cd64", dir = "tls" }
