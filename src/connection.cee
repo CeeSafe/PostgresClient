@@ -1,7 +1,7 @@
 import encoding.Base64;
 import sha256.HmacSha256;
 import sha256.Sha256;
-import tls.TlsStream;
+import ceetls_tls.TlsStream;
 
 /// The socket under a connection.
 enum Transport {

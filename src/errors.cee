@@ -1,4 +1,4 @@
-import tls.TlsError;
+import ceetls_tls.TlsError;
 
 /// What went wrong in a Postgres operation.
 public enum PgError {

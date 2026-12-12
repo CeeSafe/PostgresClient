@@ -5,7 +5,7 @@
 // Each scenario is an async fn run with `Async.run(...)`: `Async.run(Async.scope(…))` written directly in sync code
 // does not deliver its result in ceesafec 0.15.0 (see CeeSafeLibs/NOTES-ceesafe-0.14.md).
 
-import tls.TlsConfig;
+import ceetls_tls.TlsConfig;
 
 /// A whole file. Test setup, so failure stops the test.
 fn readFile(path: StringView) -> Vector<u8> {
