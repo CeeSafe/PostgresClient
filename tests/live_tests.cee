@@ -90,6 +90,32 @@ async fn tryConnect(config: borrow PgConfig) -> Result<void, PgError> {
     return Ok();
 }
 
+async fn tryConnectReporting(config: borrow PgConfig, error: borrow mut PgServerError) -> Result<void, PgError> {
+    var connection = await PgConnection.connectReporting(config, mut error)?;
+    await connection.close()?;
+    return Ok();
+}
+
+async fn tryAcquireReporting(config: PgConfig, error: borrow mut PgServerError) -> Result<void, PgError> {
+    let pool = PgPool.create(config, 1)?;
+    var lease = await pool.acquireReporting(mut error)?;
+    lease.discard();
+    return Ok();
+}
+
+/// A connect refused by the server fails with `Server`, and `connectReporting` keeps the SQLSTATE and message.
+fn expectRefusal(config: borrow PgConfig, code: StringView, words: StringView) -> Result<void, TestFailure> {
+    var error = PgServerError.create();
+    match (Async.run(tryConnectReporting(config, mut error))) {
+        Ok() => { return Check.fail("the connect should have been refused"); }
+        Err(PgError.Server) => {}
+        Err(e) => { return Check.fail(PgErrors.describe(e)); }
+    }
+    Check.isTrue(error.code() == code, code)?;
+    Check.isTrue(error.severity() == "FATAL", "FATAL")?;
+    return Check.isTrue(error.message().contains(words), words);
+}
+
 @test
 fn rejectsWrongPassword() -> Result<void, TestFailure> {
     let port = match (testPort()) {
@@ -104,8 +130,34 @@ fn rejectsWrongPassword() -> Result<void, TestFailure> {
             Err(PgError.Server) => {}
             Err(e) => { return Check.fail(PgErrors.describe(e)); }
         }
+        expectRefusal(config, "28P01", "password authentication failed")?;
     }
-    return Ok();
+    // Through a pool too.
+    var error = PgServerError.create();
+    match (Async.run(tryAcquireReporting(configFor(port, "cee", "wrong", SslMode.Prefer), mut error))) {
+        Ok() => { return Check.fail("a wrong password was accepted"); }
+        Err(PgError.Server) => {}
+        Err(e) => { return Check.fail(PgErrors.describe(e)); }
+    }
+    Check.isTrue(error.code() == "28P01", "28P01 from the pool")?;
+    // A good connect leaves the error empty.
+    match (Async.run(tryConnectReporting(mainConfig(port), mut error))) {
+        Ok() => {}
+        Err(e) => { return Check.fail(PgErrors.describe(e)); }
+    }
+    return Check.isTrue(!error.isSet(), "no error after a good connect");
+}
+
+@test
+fn reportsMissingDatabase() -> Result<void, TestFailure> {
+    let port = match (testPort()) {
+        Some(p) => p,
+        null => { return Ok(); }
+    };
+    var config = PgConfig.create("127.0.0.1", "cee", "cee_test_pw", "no_such_database")!;
+    config.setPort(port);
+    config.sslMode(SslMode.Disable)!;
+    return expectRefusal(config, "3D000", "does not exist");
 }
 
 @test

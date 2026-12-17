@@ -87,6 +87,14 @@ public struct PgPool {
     /// Waits for a connection, opening one when the pool has room. A failed connect gives its error and frees the
     /// slot. Cancelling the wait takes nothing.
     public async fn acquire(borrow this) -> Result<PgLease, PgError> {
+        var ignored = PgServerError.create();
+        return await this.acquireReporting(mut ignored);
+    }
+
+    /// Acquires as `acquire` does. When opening a connection fails with `PgError.Server`, `error` has the server's
+    /// ErrorResponse fields, as `PgConnection.connectReporting` gives them; otherwise it is left empty.
+    public async fn acquireReporting(borrow this, error: borrow mut PgServerError) -> Result<PgLease, PgError> {
+        error.clear();
         var slot = match (this.slots.tryRecv()) {
             Some(s) => s,
             null => match (this.issue()) {
@@ -105,7 +113,7 @@ public struct PgPool {
         // The lease owns the slot from here, so a failed or cancelled connect gives it back through the drop.
         var lease = PgLease { slot: slot, home: this.slots.clone(), lifetimeMillis: this.lifetimeMillis };
         if (lease.slot.connection.length == 0) {
-            let connection = await PgConnection.connect(borrow this.settings)?;
+            let connection = await PgConnection.connectReporting(borrow this.settings, mut error)?;
             allocated(lease.slot.connection.push(connection))?;
             lease.slot.opened = now;
         }

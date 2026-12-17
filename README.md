@@ -66,6 +66,9 @@ await db.batch("BEGIN; UPDATE quota SET used = used - 1; COMMIT")?;
   - `PgError.Server` means the server sent an ErrorResponse. `lastError()` gives its fields: `code()` (the SQLSTATE,
     such as `23505`), `message()`, `severity()`, and `field('n')` for the constraint, `'D'` detail, `'H'` hint, and
     so on.
+  - A refused connect, such as a wrong password (`28P01`) or a database that does not exist (`3D000`), has no
+    connection to ask: `PgConnection.connectReporting(config, mut error)` (and `PgPool.acquireReporting(mut error)`)
+    fill a `PgServerError` with the server's fields when they fail with `PgError.Server`.
   - After an error the connection is usable again. Inside a transaction, `transactionFailed()` tells you only
     `ROLLBACK` will be accepted.
 - **Cancellation.** Every operation can be cancelled or put under `Async.timeout`. A cancelled exchange leaves the
@@ -113,7 +116,8 @@ PG_TEST_PORT=55432 ceesafec test --sweep cancel
 
 What the live tests cover:
 
-- **Logins:** every authentication method, and a wrong password for each.
+- **Logins:** every authentication method, and a wrong password for each, with its SQLSTATE and message kept;
+  a database that does not exist.
 - **TLS modes:** `prefer` and `require`; a user refused without TLS; `verify-full` with the system roots (refused)
   and with the test CA, by host name and by address.
 - **Values:** the supported types each way, including SQL-injection-shaped text and a 5 MB value.
