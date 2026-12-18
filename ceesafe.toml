@@ -5,7 +5,7 @@ kind = "library"
 tests = ["tests"]
 
 [dependencies]
-sha256 = { git = "https://github.com/CeeSafe/CeeSafeLibs.git", rev = "01b4db649d4ba2c195dd416c52a5d2ccad9b3517", dir = "sha256" }
-encoding = { git = "https://github.com/CeeSafe/CeeSafeLibs.git", rev = "01b4db649d4ba2c195dd416c52a5d2ccad9b3517", dir = "encoding" }
+sha256 = { git = "https://github.com/CeeSafe/CeeSafeLibs.git", rev = "4cb2fedee990d5750e6cc475d2d64daafdfb9217", dir = "sha256" }
+encoding = { git = "https://github.com/CeeSafe/CeeSafeLibs.git", rev = "4cb2fedee990d5750e6cc475d2d64daafdfb9217", dir = "encoding" }
 # ADR 0007 (ceetls): TLS in CeeSafe, no OpenSSL.
 ceetls_tls = { git = "https://github.com/CeeSafe/ceetls.git", rev = "9e2f618fa09c81abb1f388b6cdbcbfbade88cd64", dir = "tls" }
