@@ -142,3 +142,77 @@ fn decodesRows() -> Result<void, TestFailure> {
     }
     return Ok();
 }
+
+// ── A refused connect, from a stand-in server ────────────────────────────────────────────────────────────────
+
+/// Accepts one connection, reads the StartupMessage, and refuses it with an ErrorResponse, as a server does for a
+/// wrong password.
+async fn refuseOnce(listener: borrow AsyncTcpListener) -> Result<void, PgError> {
+    var stream = match (await listener.accept()) {
+        Ok(s) => s,
+        Err(e) => { return Err(PgError.Io(e)); }
+    };
+    var startup = [0u8; 512];
+    match (await stream.read(mut startup[..])) {
+        Ok(_) => {}
+        Err(e) => { return Err(PgError.Io(e)); }
+    }
+    var reply = Vector<u8>.create();
+    allocated(reply.pushBE<u8>('E'))?;
+    allocated(reply.pushBE(0u32))?;
+    let fields = "SFATAL\0VFATAL\0C28P01\0Mpassword authentication failed for user \"cee\"\0Dno such password\0\0";
+    allocated(reply.extend(fields.bytes()))?;
+    let length = truncate<u32>(reply.length - 1);
+    reply.viewMut().writeBE(1, length);
+    match (await stream.write(reply.view())) {
+        Ok() => {}
+        Err(e) => { return Err(PgError.Io(e)); }
+    }
+    return Ok();
+}
+
+/// Connects to `port` with `connectReporting`, keeping the outcome and the server's fields.
+async fn connectRefused(port: u16, error: borrow mut PgServerError, outcome: borrow mut u8) -> Result<void, PgError> {
+    var config = PgConfig.create("127.0.0.1", "cee", "wrong", "ceetest")?;
+    config.setPort(port);
+    config.sslMode(SslMode.Disable)?;
+    match (await PgConnection.connectReporting(config, mut error)) {
+        Ok(_) => { outcome = 'O'; }
+        Err(PgError.Server) => { outcome = 'S'; }
+        Err(_) => { outcome = 'X'; }
+    }
+    return Ok();
+}
+
+async fn refusedScenario(error: borrow mut PgServerError, outcome: borrow mut u8) -> Result<void, PgError> {
+    let listener = match (AsyncTcpListener.bind("127.0.0.1", 0)) {
+        Ok(l) => l,
+        Err(_) => { return Err(PgError.Closed); }
+    };
+    let port = match (listener.port()) {
+        Ok(p) => p,
+        Err(_) => { return Err(PgError.Closed); }
+    };
+    await Async.scope(PgError.OutOfMemory, (s) => {
+        s.spawn(async () => await refuseOnce(listener));
+        s.spawn(async () => await connectRefused(port, error, outcome));
+    })?;
+    return Ok();
+}
+
+@test
+fn connectKeepsTheServersRefusal() -> Result<void, TestFailure> {
+    var error = PgServerError.create();
+    var outcome: u8 = 0;
+    match (Async.run(refusedScenario(mut error, mut outcome))) {
+        Ok() => {}
+        Err(e) => { return Check.fail(PgErrors.describe(e)); }
+    }
+    Check.isTrue(outcome == 'S', "failed with PgError.Server")?;
+    Check.isTrue(error.isSet(), "the ErrorResponse is kept")?;
+    Check.isTrue(error.code() == "28P01", "SQLSTATE")?;
+    Check.isTrue(error.severity() == "FATAL", "severity")?;
+    Check.isTrue(error.message() == "password authentication failed for user \"cee\"", "message")?;
+    Check.isTrue(error.field('D') == Some("no such password"), "detail")?;
+    return Ok();
+}

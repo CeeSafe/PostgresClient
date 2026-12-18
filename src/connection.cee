@@ -66,7 +66,21 @@ public struct PgConnection {
 
     /// Connects, negotiates TLS as `config`'s mode says, and authenticates. Every address the host resolves to is
     /// tried in order.
+    ///
+    /// A server's refusal is `PgError.Server`, with nothing to read its message from: use `connectReporting` to keep it.
     public async fn connect(config: borrow PgConfig) -> Result<PgConnection, PgError> {
+        var ignored = PgServerError.create();
+        return await PgConnection.connectReporting(config, mut ignored);
+    }
+
+    /// Connects as `connect` does. When it fails with `PgError.Server`, such as a wrong password (SQLSTATE `28P01`) or
+    /// a database that does not exist (`3D000`), `error` has the server's ErrorResponse fields: `code()`, `message()`,
+    /// `severity()`, and `field('D')` for the detail. Otherwise `error` is left empty (`isSet()` is false).
+    public async fn connectReporting(
+        config: borrow PgConfig,
+        error: borrow mut PgServerError,
+    ) -> Result<PgConnection, PgError> {
+        error.clear();
         let addresses = match (await AsyncDns.resolve(config.host(), config.port())) {
             Ok(a) => a,
             Err(e) => { return Err(PgError.Io(e)); }
@@ -76,8 +90,14 @@ public struct PgConnection {
             match (await AsyncTcpStream.connectTo(address)) {
                 Ok(tcp) => {
                     var connection = await PgConnection.start(tcp, config)?;
-                    await connection.startup(config)?;
-                    return Ok(connection);
+                    match (await connection.startup(config)) {
+                        Ok() => { return Ok(connection); }
+                        Err(PgError.Server) => {
+                            error.copyFrom(borrow connection.error)?;
+                            return Err(PgError.Server);
+                        }
+                        Err(e) => { return Err(e); }
+                    }
                 }
                 Err(e) => { failure = PgError.Io(e); }
             }

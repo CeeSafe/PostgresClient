@@ -14,7 +14,8 @@ public enum PgError {
     UnsupportedAuthentication,
     /// The server's SCRAM proof was wrong: it does not know the password, so it is not the server it claims to be.
     ServerNotAuthenticated,
-    /// The server sent an ErrorResponse; `PgConnection.lastError()` has its fields.
+    /// The server sent an ErrorResponse. After an operation, `PgConnection.lastError()` has its fields; after a
+    /// connect, the `PgServerError` given to `PgConnection.connectReporting` (or `PgPool.acquireReporting`) has them.
     Server,
     /// The server sent something this client did not expect, or a malformed message.
     Protocol,
@@ -31,7 +32,8 @@ public enum PgError {
 
 /// Words for `PgError`s.
 public struct PgErrors {
-    /// A short English description of `error`. For `Server`, the server's own message is in `lastError()`.
+    /// A short English description of `error`. For `Server`, the server's own message is in `lastError()`, or for a
+    /// connect in the `PgServerError` given to `connectReporting`.
     public fn describe(error: PgError) -> StringView {
         match (error) {
             PgError.Io(_) => { return "socket error"; }
@@ -71,6 +73,11 @@ public struct PgServerError {
 
     fn clear(borrow mut this) {
         this.raw.clear();
+    }
+
+    /// Takes `other`'s fields in place of this one's.
+    fn copyFrom(borrow mut this, other: borrow PgServerError) -> Result<void, PgError> {
+        return this.store(other.raw.view());
     }
 
     /// Whether an error has been recorded.
